@@ -64,6 +64,7 @@ export default async function handler(req: any, res: any) {
         select comments.id, comments.campaign_id, comments.author_wallet_address, comments.body, comments.created_at,
           coalesce(nullif(users.display_name, ''), 'Dropfund supporter') as author_name,
           users.image_url as author_image,
+          (users.x_connected_at is not null) as author_x_connected,
           (comments.author_wallet_address = campaigns.creator_wallet_address) as is_creator
         from campaign_comments comments
         join campaigns on campaigns.id = comments.campaign_id
@@ -78,6 +79,7 @@ export default async function handler(req: any, res: any) {
         authorWalletAddress: row.author_wallet_address,
         authorName: row.author_name,
         authorImage: row.author_image || null,
+        authorXConnected: Boolean(row.author_x_connected),
         body: row.body,
         timestamp: String(new Date(row.created_at).getTime() * 1_000_000),
         isCreator: row.is_creator,

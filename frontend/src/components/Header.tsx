@@ -10,26 +10,20 @@ import { usePrivyAuth } from './PrivyAuthProvider';
 import { useFundWallet } from '@privy-io/react-auth/solana';
 import { usePrivyBalances } from '../hooks/usePrivyBalances';
 import OdometerNumber from './OdometerNumber';
-
-function getAvatarColor(address: string) {
-  const colors = ['#4b54ff', '#e05d8f', '#e08b3e', '#36a269', '#8b62d9', '#2d9cdb'];
-  const seed = address.split('').reduce((total, character) => total + character.charCodeAt(0), 0);
-  return colors[seed % colors.length];
-}
-
-function getFunnyName(address: string) {
-  const adjectives = ['Cosmic', 'Tiny', 'Lucky', 'Chaotic', 'Turbo', 'Sneaky', 'Mighty', 'Bouncy'];
-  const nouns = ['Byte', 'Pickle', 'Wizard', 'Noodle', 'Rocket', 'Mango', 'Legend', 'Comet'];
-  const seed = address.split('').reduce((total, character) => total + character.charCodeAt(0), 0);
-  return `${adjectives[seed % adjectives.length]} ${nouns[(seed * 7) % nouns.length]}`;
-}
+import { api } from '@/lib/api';
 
 function getNameInitials(name: string) {
   return name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase();
 }
 
+function getAvatarColor(identity: string) {
+  const colors = ['#4b54ff', '#e05d8f', '#e08b3e', '#36a269', '#8b62d9', '#2d9cdb'];
+  const seed = identity.split('').reduce((total, character) => total + character.charCodeAt(0), 0);
+  return colors[seed % colors.length];
+}
+
 export default function Header() {
-  const { ready: privyReady, authenticated, configured: privyConfigured, login, logout, solanaAddress } = usePrivyAuth();
+  const { ready: privyReady, authenticated, configured: privyConfigured, login, logout, getAccessToken, solanaAddress } = usePrivyAuth();
   const { usdcBalance, isLoading: balanceLoading } = usePrivyBalances();
   const { fundWallet } = useFundWallet();
   const [profile, setProfile] = useState<{ name?: string; image?: string } | null>(null);
@@ -40,21 +34,36 @@ export default function Header() {
     const [dropdownPosition, setDropdownPosition] = useState({ top: 0, right: 0 });
 
     useEffect(() => {
-      if (!solanaAddress) {
+      if (!authenticated || !solanaAddress) {
         setProfile(null);
         return;
       }
+      let cancelled = false;
       const readProfile = () => {
         try {
-          setProfile(JSON.parse(localStorage.getItem(`dropfund-profile-${solanaAddress}`) || 'null'));
+          const cachedProfile = JSON.parse(localStorage.getItem(`dropfund-profile-${solanaAddress}`) || 'null');
+          if (cachedProfile) setProfile(cachedProfile);
         } catch {
-          setProfile(null);
+          // The authenticated request below remains the source of truth.
         }
       };
       readProfile();
+      void (async () => {
+        try {
+          const token = await getAccessToken();
+          if (!token) return;
+          const loadedProfile = await api.profile(solanaAddress, token);
+          if (!cancelled) setProfile({ name: loadedProfile.name, image: loadedProfile.image || undefined });
+        } catch {
+          if (!cancelled) setProfile(null);
+        }
+      })();
       window.addEventListener('dropfund-profile-updated', readProfile);
-      return () => window.removeEventListener('dropfund-profile-updated', readProfile);
-    }, [solanaAddress]);
+      return () => {
+        cancelled = true;
+        window.removeEventListener('dropfund-profile-updated', readProfile);
+      };
+    }, [authenticated, solanaAddress, getAccessToken]);
 
     const handleFullLogout = async () => {
       try {
@@ -203,8 +212,8 @@ export default function Header() {
                   }}
                   aria-label="Open account menu"
                 >
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full text-base font-bold text-white transition-[filter] group-hover:brightness-90" style={{ backgroundColor: solanaAddress ? getAvatarColor(solanaAddress) : '#4b54ff' }}>
-                    {profile?.image ? <img src={profile.image} alt="Profile" className="h-full w-full rounded-full object-cover" /> : solanaAddress ? getNameInitials(profile?.name || getFunnyName(solanaAddress)) : <User className="h-5 w-5" />}
+                  <span className={`flex h-10 w-10 items-center justify-center rounded-full text-base font-bold transition-[filter] group-hover:brightness-90 ${profile?.name ? 'text-black' : 'text-white'}`} style={{ backgroundColor: profile?.name ? getAvatarColor(solanaAddress || '') : '#282b30' }}>
+                    {profile?.image ? <img src={profile.image} alt="Profile" className="h-full w-full rounded-full object-cover" /> : profile?.name ? getNameInitials(profile.name) : <User className="h-5 w-5" />}
                   </span>
                 </Button>
               </div>

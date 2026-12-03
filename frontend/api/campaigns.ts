@@ -1,5 +1,5 @@
 import { getDatabase } from './_lib/db.js';
-import { requireWallet } from './_lib/auth.js';
+import { getLinkedXAccount, requireWalletWithUser } from './_lib/auth.js';
 import { ensureUser } from './_lib/identity.js';
 
 const walletPattern = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
@@ -15,6 +15,26 @@ function json(res: any, body: unknown, status = 200) {
 
 function optionalUrl(value: unknown) {
   return typeof value === 'string' && value.trim().length > 0 ? [value] : [];
+}
+
+async function syncXConnection(sql: any, privyDid: string, user: any) {
+  const xAccount = getLinkedXAccount(user);
+  if (xAccount) {
+    await sql`
+      update users
+      set x_user_id = ${xAccount.subject}, x_handle = ${xAccount.handle},
+          x_display_name = ${xAccount.name}, x_image_url = ${xAccount.image},
+          x_connected_at = coalesce(x_connected_at, now()), updated_at = now()
+      where privy_did = ${privyDid}
+    `;
+  } else {
+    await sql`
+      update users
+      set x_user_id = null, x_handle = null, x_display_name = null,
+          x_image_url = null, x_connected_at = null, updated_at = now()
+      where privy_did = ${privyDid}
+    `;
+  }
 }
 
 function rateLimit(req: any) {
@@ -39,8 +59,10 @@ function campaign(row: any) {
     status: row.status, totalRaised: String(row.total_raised), donationCount: String(row.donation_count),
     websiteUrl: optionalUrl(row.website_url), twitterUrl: optionalUrl(row.twitter_url),
     telegramUrl: optionalUrl(row.telegram_url), category: row.category, isReported: row.is_reported,
-    creatorDisplayName: row.creator_display_name,
+    creatorDisplayName: row.creator_display_name, creatorXConnected: Boolean(row.creator_x_connected),
     creatorImage: row.creator_image_url,
+    creatorXName: row.creator_x_name || null, creatorXImage: row.creator_x_image || null,
+    creatorXHandle: row.creator_x_handle || null,
   };
 }
 
@@ -50,9 +72,9 @@ export default async function handler(req: any, res: any) {
     if (req.method === 'GET') {
       const id = typeof req.query?.id === 'string' ? req.query.id : '';
       const creator = typeof req.query?.creator === 'string' ? req.query.creator : '';
-      const rows = id ? await sql`select campaigns.*, users.image_url as creator_image_url from campaigns left join users on users.solana_address = campaigns.creator_wallet_address where campaigns.id = ${id} limit 1`
-        : creator ? await sql`select campaigns.*, users.image_url as creator_image_url from campaigns left join users on users.solana_address = campaigns.creator_wallet_address where campaigns.creator_wallet_address = ${creator} order by campaigns.created_at desc`
-          : await sql`select campaigns.*, users.image_url as creator_image_url from campaigns left join users on users.solana_address = campaigns.creator_wallet_address order by campaigns.created_at desc`;
+      const rows = id ? await sql`select campaigns.*, users.display_name as creator_display_name, users.image_url as creator_image_url, users.x_handle as creator_x_handle, users.x_display_name as creator_x_name, users.x_image_url as creator_x_image, (users.x_connected_at is not null) as creator_x_connected from campaigns left join users on users.solana_address = campaigns.creator_wallet_address where campaigns.id = ${id} limit 1`
+        : creator ? await sql`select campaigns.*, users.display_name as creator_display_name, users.image_url as creator_image_url, users.x_handle as creator_x_handle, users.x_display_name as creator_x_name, users.x_image_url as creator_x_image, (users.x_connected_at is not null) as creator_x_connected from campaigns left join users on users.solana_address = campaigns.creator_wallet_address where campaigns.creator_wallet_address = ${creator} order by campaigns.created_at desc`
+          : await sql`select campaigns.*, users.display_name as creator_display_name, users.image_url as creator_image_url, users.x_handle as creator_x_handle, users.x_display_name as creator_x_name, users.x_image_url as creator_x_image, (users.x_connected_at is not null) as creator_x_connected from campaigns left join users on users.solana_address = campaigns.creator_wallet_address order by campaigns.created_at desc`;
       return json(res, rows.map(campaign));
     }
     if (req.method !== 'POST') return json(res, { error: 'Method not allowed' }, 405);
@@ -73,8 +95,9 @@ export default async function handler(req: any, res: any) {
     for (const value of [body.websiteUrl, body.twitterUrl, body.telegramUrl]) {
       if (value && String(value).length > MAX_URL_LENGTH) return json(res, { error: 'Campaign link is too long' }, 400);
     }
-    const privyDid = await requireWallet(req, walletAddress);
+    const { privyDid, user } = await requireWalletWithUser(req, walletAddress);
     await ensureUser(sql, privyDid, walletAddress);
+    await syncXConnection(sql, privyDid, user);
     const id = `${walletAddress}_${Date.now()}_${crypto.randomUUID()}`;
     const endAt = duration === 0 ? null : new Date(Date.now() + duration * 86400000);
     const rows = await sql`insert into campaigns (id, title, description, goal, duration_days, image_url, thumbnail_url, creator_wallet_address, creator_display_name, end_at, website_url, twitter_url, telegram_url)

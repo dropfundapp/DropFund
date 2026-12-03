@@ -8,7 +8,11 @@ export interface Campaign {
   thumbnailUrl: [] | [string];
   creatorWalletAddress: string;
   creatorDisplayName: string;
+  creatorXConnected: boolean;
   creatorImage: string | null;
+  creatorXName: string | null;
+  creatorXImage: string | null;
+  creatorXHandle: string | null;
   isReported: boolean;
   createdAt: bigint;
   endTimestamp: [] | [bigint];
@@ -42,6 +46,7 @@ export interface CampaignComment {
   authorWalletAddress: string;
   authorName: string;
   authorImage: string | null;
+  authorXConnected: boolean;
   body: string;
   timestamp: bigint;
   isCreator: boolean;
@@ -54,6 +59,8 @@ export interface DiscoveryItem {
   campaignTitle: string;
   imageUrl: string;
   actorName: string;
+  actorImage: string | null;
+  actorWalletAddress: string | null;
   amount?: bigint;
   timestamp: bigint;
 }

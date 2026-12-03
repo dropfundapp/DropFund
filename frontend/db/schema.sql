@@ -1,30 +1,14 @@
 -- DropFund's empty Postgres schema for the Vercel migration.
 -- Amounts are stored as integer micro-USDC (6 decimals).
 
-create table if not exists profiles (
-  wallet_address text primary key,
-  name text not null default '',
-  image_url text,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
 create table if not exists users (
   privy_did text primary key,
   solana_address text not null unique,
-  display_name text not null check (char_length(display_name) between 1 and 50),
+  display_name text not null check (char_length(display_name) <= 50),
   image_url text,
   name_change_count integer not null default 0 check (name_change_count between 0 and 1),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
-);
-
-create table if not exists user_name_history (
-  id bigserial primary key,
-  privy_did text not null references users(privy_did),
-  old_name text not null,
-  new_name text not null,
-  changed_at timestamptz not null default now()
 );
 
 create table if not exists campaigns (

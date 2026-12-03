@@ -20,9 +20,12 @@ export default async function handler(req: any, res: any) {
           campaigns.title as campaign_title,
           campaigns.thumbnail_url as image_url,
           campaigns.creator_display_name as actor_name,
+          creator.image_url as actor_image,
+          campaigns.creator_wallet_address as actor_wallet_address,
           null::bigint as amount,
           campaigns.created_at as created_at
         from campaigns
+        left join users creator on creator.solana_address = campaigns.creator_wallet_address
         union all
         select
           concat('donation:', donations.transaction_signature) as id,
@@ -31,6 +34,8 @@ export default async function handler(req: any, res: any) {
           campaigns.title as campaign_title,
           campaigns.thumbnail_url as image_url,
           coalesce(nullif(users.display_name, ''), 'Dropfund supporter') as actor_name,
+          users.image_url as actor_image,
+          donations.donor_wallet_address as actor_wallet_address,
           donations.amount as amount,
           donations.created_at as created_at
         from donations
@@ -47,6 +52,8 @@ export default async function handler(req: any, res: any) {
       campaignTitle: row.campaign_title,
       imageUrl: row.image_url || '',
       actorName: row.actor_name,
+      actorImage: row.actor_image || null,
+      actorWalletAddress: row.actor_wallet_address,
       amount: row.amount === null ? undefined : String(row.amount),
       timestamp: String(new Date(row.created_at).getTime() * 1_000_000),
     })));

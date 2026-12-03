@@ -9,12 +9,12 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
-import { Upload, X } from 'lucide-react';
+import { BadgeCheck, Upload, X } from 'lucide-react';
 import { api } from '@/lib/api';
 
 export default function CreateCampaignPage() {
   const navigate = useNavigate();
-  const { authenticated, solanaAddress, getAccessToken, login } = usePrivyAuth();
+  const { authenticated, solanaAddress, getAccessToken, login, hasLinkedXAccount, linkXAccount } = usePrivyAuth();
   const createCampaign = useCreateCampaign();
 
   const [title, setTitle] = useState('');
@@ -27,6 +27,13 @@ export default function CreateCampaignPage() {
   const [websiteUrl, setWebsiteUrl] = useState('');
   const [twitterUrl, setTwitterUrl] = useState('');
   const [telegramUrl, setTelegramUrl] = useState('');
+  const connectX = () => {
+    if (!solanaAddress) {
+      login();
+      return;
+    }
+    linkXAccount();
+  };
 
   const generateThumbnail = (file: File): Promise<string> => {
     return new Promise((resolve, reject) => {
@@ -225,6 +232,13 @@ export default function CreateCampaignPage() {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-muted/30 p-4">
+              <div className="min-w-0">
+                <p className="flex items-center gap-1.5 text-sm font-semibold">Build donor trust {hasLinkedXAccount ? <BadgeCheck className="h-4 w-4 fill-[#4b54ff] text-black" aria-label="X account connected" /> : null}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{hasLinkedXAccount ? 'Your X-connected badge will appear on this campaign.' : 'Optionally connect X to add a trust badge to your campaign.'}</p>
+              </div>
+              {!hasLinkedXAccount ? <Button type="button" variant="outline" className="shrink-0 border-white bg-white text-black hover:bg-white/90 hover:text-black" onClick={connectX}>Connect X</Button> : null}
+            </div>
             <div className="space-y-2">
               <Label htmlFor="title">Campaign Title *</Label>
               <Input
@@ -324,7 +338,7 @@ export default function CreateCampaignPage() {
               <Label>Campaign Image *</Label>
               {imagePreview ? (
                 <div className="space-y-3">
-                  <div className="relative w-full aspect-[4/3] rounded-lg overflow-hidden border bg-muted">
+                  <div className="relative w-full aspect-video rounded-lg overflow-hidden border bg-muted">
                     <img
                       src={imagePreview}
                       alt="Campaign preview"
@@ -346,7 +360,7 @@ export default function CreateCampaignPage() {
                 <div className="space-y-3">
                   <label
                     htmlFor="image-upload"
-                    className="flex flex-col items-center justify-center w-full aspect-[4/3] border-2 border-dashed rounded-lg cursor-pointer hover:border-primary/50 transition-colors bg-muted/30"
+                    className="flex flex-col items-center justify-center w-full aspect-video border-2 border-dashed rounded-lg cursor-pointer hover:border-primary/50 transition-colors bg-muted/30"
                   >
                     <div className="flex flex-col items-center justify-center py-8">
                       <Upload className="h-12 w-12 mb-3 text-muted-foreground" />

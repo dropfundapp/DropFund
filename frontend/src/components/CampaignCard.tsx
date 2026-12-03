@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
 import { Link } from '@tanstack/react-router';
-import { Clock, TrendingUp, Globe, MessageCircle } from 'lucide-react';
+import { BadgeCheck, Clock, TrendingUp, Globe, MessageCircle } from 'lucide-react';
 import { formatUsdc } from '@/lib/utils';
 import OdometerNumber from '@/components/OdometerNumber';
 
@@ -100,11 +100,12 @@ export default function CampaignCard({ campaign }: CampaignCardProps) {
   const isFunded = campaign.status === 'funded';
   const isGoalReachedStatus = campaign.status === 'goal_reached';
   const isGoalReached = raisedNumber >= goalNumber;
+  const creatorDisplayName = campaign.creatorDisplayName || getFunnyName(campaign.creatorWalletAddress);
+  const creatorAvatarIdentity = creatorDisplayName;
   const avatarColors = ['#4b54ff', '#e05d8f', '#e08b3e', '#36a269', '#8b62d9', '#2d9cdb'];
   const avatarSeed = campaign.creatorWalletAddress.split('').reduce((total, character) => total + character.charCodeAt(0), 0);
   const avatarColor = avatarColors[avatarSeed % avatarColors.length];
-  const creatorDisplayName = campaign.creatorDisplayName || getFunnyName(campaign.creatorWalletAddress);
-  const avatarInitials = creatorDisplayName.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase();
+  const avatarInitials = creatorAvatarIdentity.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase();
 
   const getTimeRemaining = () => {
     if (!campaign.endTimestamp || Number(campaign.endTimestamp) <= 0) {
@@ -161,7 +162,10 @@ export default function CampaignCard({ campaign }: CampaignCardProps) {
 
       <CardHeader className="space-y-2">
         <div className="flex items-center gap-3">
-          {campaign.creatorImage ? <img src={campaign.creatorImage} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" /> : <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white" style={{ backgroundColor: avatarColor }}>{avatarInitials}</span>}
+          <div className="relative shrink-0">
+            {campaign.creatorImage ? <img src={campaign.creatorImage} alt="" className="h-9 w-9 rounded-full object-cover sm:h-10 sm:w-10" /> : <span className="flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold text-black sm:h-10 sm:w-10" style={{ backgroundColor: avatarColor }}>{avatarInitials}</span>}
+            {campaign.creatorXConnected ? <BadgeCheck className="absolute -bottom-0.5 -right-0.5 h-4 w-4 fill-[#4b54ff] text-black" aria-label="X account connected" /> : null}
+          </div>
           <h3 className="text-xl font-bold line-clamp-2">
             {campaign.title}
           </h3>

@@ -14,6 +14,13 @@ function getClient() {
   return client;
 }
 
+export interface LinkedXAccount {
+  subject: string;
+  handle: string;
+  name: string;
+  image: string | null;
+}
+
 export async function requirePrivyUser(request: Request) {
   const headers = request.headers as any;
   const authorization = typeof headers?.get === 'function'
@@ -31,7 +38,7 @@ export async function requirePrivyUser(request: Request) {
   }
 }
 
-export async function requireWallet(request: Request, walletAddress: string) {
+export async function requireWalletWithUser(request: Request, walletAddress: string) {
   const userId = await requirePrivyUser(request);
   let user;
   try {
@@ -42,5 +49,21 @@ export async function requireWallet(request: Request, walletAddress: string) {
   }
   const ownsWallet = user.linkedAccounts.some((account: any) => account.type === 'wallet' && account.chainType === 'solana' && account.address === walletAddress);
   if (!ownsWallet) throw new Response('Wallet does not belong to the authenticated user', { status: 403 });
-  return userId;
+  return { privyDid: userId, user };
+}
+
+export async function requireWallet(request: Request, walletAddress: string) {
+  const { privyDid } = await requireWalletWithUser(request, walletAddress);
+  return privyDid;
+}
+
+export function getLinkedXAccount(user: any): LinkedXAccount | null {
+  const account = user.linkedAccounts.find((linkedAccount: any) => linkedAccount.type === 'twitter_oauth') as any;
+  if (!account?.subject || !account?.username || !account?.name) return null;
+  return {
+    subject: account.subject,
+    handle: account.username,
+    name: account.name,
+    image: typeof account.profilePictureUrl === 'string' ? account.profilePictureUrl : null,
+  };
 }

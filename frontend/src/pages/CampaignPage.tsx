@@ -4,6 +4,7 @@ import { useParams } from '@tanstack/react-router';
 import { useGetCampaign, useGetDonationsByCampaign } from '../hooks/useQueries';
 import { usePrivyAuth } from '../components/PrivyAuthProvider';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
@@ -13,7 +14,8 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { useSolanaDonation, type DonationFeeQuote } from '@/hooks/useSolanaDonation';
 import { usePrivyBalances } from '@/hooks/usePrivyBalances';
 import { useAddDonation } from '../hooks/useQueries';
-import { Clock, TrendingUp, Globe, Send, ThumbsUp, Share2, Copy, X, Flag } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Bookmark, Check, Clock, TrendingUp, Globe, Send, Share2, Copy, X, Flag } from 'lucide-react';
+import { useWatchlist } from '@/hooks/useWatchlist';
 import { api } from '@/lib/api';
 import { ApiRequestError } from '@/lib/api';
 import { formatUsdc } from '@/lib/utils';
@@ -58,17 +60,20 @@ export default function CampaignPage() {
   const { usdcBalance } = usePrivyBalances();
   console.log('[CampaignPage] Rendered. Privy wallet ready:', authenticated && !!solanaAddress);
   const [donationAmount, setDonationAmount] = useState('');
+  const [donationAmountOpen, setDonationAmountOpen] = useState(false);
   const [isDonating, setIsDonating] = useState(false);
   const [completedDonationAmount, setCompletedDonationAmount] = useState<number | null>(null);
   const [networkFee, setNetworkFee] = useState<number | null>(null);
+  const [isEstimatingFee, setIsEstimatingFee] = useState(false);
+  const [feeEstimateError, setFeeEstimateError] = useState<string | null>(null);
   const [feeQuote, setFeeQuote] = useState<DonationFeeQuote | null>(null);
   const [closingFeeQuote, setClosingFeeQuote] = useState<DonationFeeQuote | null>(null);
-  const selfDonationWarningShownRef = useRef(false);
   const feeConfirmationRef = useRef<((confirmed: boolean) => void) | null>(null);
   const hasInitializedStatsRef = useRef(false);
   const statsAnimationRef = useRef<number | null>(null);
   const [donationSort, setDonationSort] = useState<'recent' | 'highest'>('recent');
   const [shareOpen, setShareOpen] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState('');
   const [isReporting, setIsReporting] = useState(false);
@@ -78,6 +83,7 @@ export default function CampaignPage() {
   const [animatedProgressPercentage, setAnimatedProgressPercentage] = useState(0);
   const [animatedDonationCount, setAnimatedDonationCount] = useState(0);
   const { donate: donateUsdc, estimateFee, donationPhase } = useSolanaDonation();
+  const { isWatchlisted, toggleWatchlist } = useWatchlist();
   const addDonation = useAddDonation();
   const goalNumber = campaign ? Number(campaign.goal) : 0;
   const raisedNumber = campaign ? donations.reduce((sum, d) => sum + Number(d.amount), 0) : 0;
@@ -91,19 +97,28 @@ export default function CampaignPage() {
 
   useEffect(() => {
     const amount = Number(donationAmount);
-    if (!authenticated || !campaign || !Number.isFinite(amount) || amount <= 0) {
-      setNetworkFee(null);
+    setNetworkFee(null);
+    setFeeEstimateError(null);
+    setIsEstimatingFee(false);
+    if (!donationAmountOpen || !authenticated || !campaign || !Number.isFinite(amount) || amount < 2 || usdcBalance === null || amount > usdcBalance) {
       return;
     }
 
+    setIsEstimatingFee(true);
     let cancelled = false;
     const timeout = window.setTimeout(() => {
       void estimateFee(amount, campaign.creatorWalletAddress, campaign.id)
         .then((fee) => {
           if (!cancelled) setNetworkFee(fee);
         })
-        .catch(() => {
-          if (!cancelled) setNetworkFee(null);
+        .catch((error: unknown) => {
+          if (!cancelled) {
+            console.error('Donation fee estimate failed:', error);
+            setFeeEstimateError('Unable to calculate the Dropfund fee. Please try again.');
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setIsEstimatingFee(false);
         });
     }, 400);
 
@@ -111,7 +126,7 @@ export default function CampaignPage() {
       cancelled = true;
       window.clearTimeout(timeout);
     };
-  }, [authenticated, campaign, donationAmount, estimateFee]);
+  }, [donationAmountOpen, authenticated, campaign, donationAmount, estimateFee, usdcBalance]);
 
   useEffect(() => {
     const checkMobile = () => setIsMobile(window.innerWidth < 1024);
@@ -213,13 +228,25 @@ export default function CampaignPage() {
   const disableDonate = isEnded || isFunded;
   const isCampaignCreator = authenticated && !!solanaAddress && solanaAddress === campaign.creatorWalletAddress;
   const creatorDisplayName = campaign.creatorDisplayName || getFunnyName(campaign.creatorWalletAddress);
+  const creatorAvatarIdentity = creatorDisplayName;
   const donationValue = Number(donationAmount);
   const isBelowMinimumDonation = donationAmount !== '' && (!Number.isFinite(donationValue) || donationValue < 2);
   const hasInsufficientBalance = authenticated && usdcBalance !== null && donationValue > usdcBalance;
   const isGoalReachedAmount = raisedNumber >= goalNumber;
 
+  const openDonationAmount = () => {
+    if (disableDonate || isDonating || isCampaignCreator) return;
+    if (!authenticated || !solanaAddress) {
+      login();
+      return;
+    }
+    setDonationAmount('');
+    setDonationAmountOpen(true);
+  };
+
   const handleDonateClick = async () => {
     try {
+      if (disableDonate || isDonating) return;
       if (isCampaignCreator) {
         toast.error("You can't fund your own campaign.");
         return;
@@ -230,7 +257,7 @@ export default function CampaignPage() {
       }
 
       const amount = Number(donationAmount);
-      if (!amount || amount <= 0) {
+      if (!Number.isFinite(amount) || amount <= 0) {
         toast.error('Enter a valid USDC amount first.');
         return;
       }
@@ -238,9 +265,18 @@ export default function CampaignPage() {
         toast.error('The minimum donation is 2 USDC.');
         return;
       }
+      if (usdcBalance === null) {
+        toast.error('Your USDC balance is unavailable. Please try again.');
+        return;
+      }
+      if (amount > usdcBalance) {
+        toast.error('Insufficient USDC balance.');
+        return;
+      }
       setIsDonating(true);
       const result = await donateUsdc(campaignId, amount, campaign.creatorWalletAddress, (quote) => new Promise((resolve) => {
         feeConfirmationRef.current = resolve;
+        setDonationAmountOpen(false);
         setFeeQuote(quote);
       }));
       await addDonation.mutateAsync({
@@ -251,6 +287,7 @@ export default function CampaignPage() {
         campaignId,
         donorWalletAddress: solanaAddress,
       });
+      setDonationAmountOpen(false);
       setDonationAmount('');
       setCompletedDonationAmount(result.amount);
     } catch (error: any) {
@@ -310,17 +347,6 @@ export default function CampaignPage() {
     setFeeQuote(null);
   };
 
-  const handleDonationAmountChange = (value: string) => {
-    if (isCampaignCreator) {
-      if (!selfDonationWarningShownRef.current) {
-        toast.error("You can't fund your own campaign.");
-        selfDonationWarningShownRef.current = true;
-      }
-      return;
-    }
-    setDonationAmount(value);
-  };
-
   const getTimeRemaining = () => {
     if (!campaign.endTimestamp || Number(campaign.endTimestamp) <= 0) {
       return campaign.status === 'funded' ? 'Funded' : 'Until funded';
@@ -329,7 +355,7 @@ export default function CampaignPage() {
     const remaining = Number(campaign.endTimestamp) - now;
     if (remaining <= 0) return 'Campaign ended';
     const days = Math.floor(remaining / (24 * 60 * 60 * 1000000000));
-    return `${days} days remaining`;
+    return `${days} days`;
   };
 
   const formatDate = (timestamp: bigint) => {
@@ -339,18 +365,7 @@ export default function CampaignPage() {
 
   return (
     <div className="container pb-4">
-      <div className="grid grid-cols-1 gap-y-8 lg:grid-cols-4 lg:gap-x-6">
-        <aside className="sticky top-12 hidden h-[calc(100vh-5rem)] min-h-0 lg:block lg:min-w-0">
-          <CampaignActivityFeed
-            campaign={campaign}
-            donations={donations}
-            donationsLoading={donationsLoading}
-            authenticated={authenticated}
-            walletAddress={solanaAddress}
-            onLogin={login}
-            fillHeight
-          />
-        </aside>
+      <div className="grid grid-cols-1 gap-y-8 lg:grid-cols-3 lg:gap-x-6">
         <div className="lg:col-span-2 space-y-6">
           <div className="relative aspect-video overflow-hidden rounded-lg bg-muted">
             <img
@@ -375,26 +390,33 @@ export default function CampaignPage() {
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between text-muted-foreground">
                 <div className="flex items-center gap-2">
-                  <Avatar className="h-10 w-10" style={{ backgroundColor: campaign.creatorWalletAddress ? getAvatarColor(campaign.creatorWalletAddress) : '#4b54ff' }}>
-                    {campaign.creatorImage ? <img src={campaign.creatorImage} alt="" className="h-full w-full object-cover" /> : null}
-                    <AvatarFallback className="bg-transparent text-xs text-white">
-                      {campaign.creatorWalletAddress ? getNameInitials(creatorDisplayName) : 'U'}
-                    </AvatarFallback>
-                  </Avatar>
+                  <div className="relative">
+                    <Avatar className="h-10 w-10" style={{ backgroundColor: campaign.creatorWalletAddress ? getAvatarColor(campaign.creatorWalletAddress) : '#4b54ff' }}>
+                      {campaign.creatorImage ? <img src={campaign.creatorImage} alt="" className="h-full w-full object-cover" /> : null}
+                      <AvatarFallback className="bg-transparent text-sm font-bold text-black">
+                        {campaign.creatorWalletAddress ? getNameInitials(creatorAvatarIdentity) : 'U'}
+                      </AvatarFallback>
+                    </Avatar>
+                    {campaign.creatorXConnected ? <span className="group absolute -bottom-0.5 -right-0.5"><BadgeCheck className="h-4 w-4 fill-[#4b54ff] text-black" aria-label="Connected Twitter" /><span className="pointer-events-auto absolute left-0 top-full z-20 hidden w-64 rounded-xl border border-[#3a3d43] bg-[#181819] p-4 text-left text-white shadow-2xl group-hover:block sm:left-1/2 sm:-translate-x-1/2"><span className="flex items-center gap-3"><span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#282b30] text-base font-bold text-white">{campaign.creatorXImage ? <img src={campaign.creatorXImage} alt="" className="h-full w-full object-cover" /> : getNameInitials(campaign.creatorXName || campaign.creatorXHandle || 'X')}</span><span className="min-w-0"><span className="block truncate text-base font-semibold">{campaign.creatorXName || creatorDisplayName}</span><span className="mt-0.5 block truncate text-sm text-white/55">{campaign.creatorXHandle ? `@${campaign.creatorXHandle}` : 'Connected Twitter'}</span></span></span>{campaign.creatorXHandle ? <a href={`https://x.com/${campaign.creatorXHandle}`} target="_blank" rel="noreferrer" className="pointer-events-auto mt-4 flex h-9 items-center justify-center rounded-full bg-white text-sm font-semibold text-black hover:bg-white/90">View profile on X</a> : null}</span></span> : null}
+                  </div>
                   <div>
                     <div className="text-sm font-semibold text-foreground">
                       {campaign.creatorWalletAddress ? creatorDisplayName : 'Unknown creator'}
                     </div>
-                    <div className="mt-0.5 text-xs text-muted-foreground">Created {formatDate(campaign.createdAt)}</div>
+                    <div className="mt-0.5 text-xs text-muted-foreground">{formatDate(campaign.createdAt)}</div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <button
                     type="button"
-                    className="inline-flex items-center justify-center h-8 w-8 rounded-full border border-border hover:bg-[#282b30]"
-                    aria-label="Like"
+                    className={`inline-flex items-center justify-center h-8 w-8 rounded-full border border-border hover:bg-[#282b30] ${isWatchlisted(campaign.id) ? 'text-[#eab308]' : ''}`}
+                    aria-label={isWatchlisted(campaign.id) ? 'Remove from watchlist' : 'Add to watchlist'}
+                    onClick={() => {
+                      const added = toggleWatchlist(campaign.id);
+                      toast.success(added ? 'Added to your watchlist.' : 'Removed from your watchlist.');
+                    }}
                   >
-                    <ThumbsUp className="h-4 w-4" />
+                    <Bookmark className={`h-4 w-4 ${isWatchlisted(campaign.id) ? 'fill-current' : ''}`} />
                   </button>
                   <button
                     type="button"
@@ -486,16 +508,11 @@ export default function CampaignPage() {
                   </div>
 
                   <div className="relative">
-                    {!disableDonate && <div className="mb-3 flex items-center rounded-xl border border-[#282b30] bg-[#282b30] px-4 py-3">
-                      <span className="mr-2 text-2xl text-white/45">$</span>
-                      <input value={donationAmount} onChange={(event) => handleDonationAmountChange(event.target.value)} inputMode="decimal" type="text" placeholder="0" disabled={isDonating || isCampaignCreator} className="min-w-0 flex-1 bg-transparent text-2xl font-semibold text-white outline-none placeholder:text-white/35" aria-label="Donation amount in USDC" />
-                      {authenticated && usdcBalance !== null && <span className={`ml-3 shrink-0 text-right text-sm ${hasInsufficientBalance ? 'text-[#ff641f]' : 'text-white/55'}`}>{hasInsufficientBalance ? 'Insufficient balance' : networkFee !== null ? `$${networkFee.toFixed(2)} Dropfund fee` : `$${(Math.floor(usdcBalance * 100) / 100).toFixed(2)} available`}</span>}
-                    </div>}
                     <Button
                       className="h-[3.2rem] w-full text-lg font-semibold"
                       size="lg"
-                      disabled={disableDonate || isDonating || !donationAmount || isBelowMinimumDonation || hasInsufficientBalance || isCampaignCreator}
-                      onClick={handleDonateClick}
+                      disabled={disableDonate || isDonating || isCampaignCreator}
+                      onClick={openDonationAmount}
                     >
                       {disableDonate
                         ? 'Campaign Ended'
@@ -503,8 +520,6 @@ export default function CampaignPage() {
                           ? "Creators can't fund"
                         : !authenticated || !solanaAddress
                           ? 'Login to Donate'
-                          : isBelowMinimumDonation
-                            ? 'Minimum amount $2'
                           : isGoalReachedStatus || isGoalReachedAmount
                             ? 'Goal Reached (Still Accepting)'
                             : isDonating
@@ -571,13 +586,13 @@ export default function CampaignPage() {
                   >
                     <div className="flex items-center gap-3">
                       <Avatar style={{ backgroundColor: donation.donorWalletAddress ? getAvatarColor(donation.donorWalletAddress) : '#4b54ff' }}>
-                        <AvatarFallback className="bg-transparent text-xs text-white">
-                          {donation.donorWalletAddress ? getNameInitials(getFunnyName(donation.donorWalletAddress)) : 'AN'}
+                        <AvatarFallback className="bg-transparent text-sm font-bold text-black">
+                          {donation.donorWalletAddress ? getNameInitials(donation.donorName) : 'AN'}
                         </AvatarFallback>
                       </Avatar>
                       <div>
                         <div className="font-medium text-sm flex items-center gap-1">
-                          {donation.donorWalletAddress ? getFunnyName(donation.donorWalletAddress) : 'Unknown donor'}
+                          {donation.donorWalletAddress ? donation.donorName : 'Unknown donor'}
                         </div>
                         <div className="text-xs text-muted-foreground">
                           {formatDate(donation.timestamp)}
@@ -629,16 +644,11 @@ export default function CampaignPage() {
               </div>
 
               <div className="relative">
-                {!disableDonate && <div className="mb-3 flex items-center rounded-xl border border-[#282b30] bg-[#282b30] px-4 py-3">
-                    <span className="mr-2 text-2xl text-white/45">$</span>
-                    <input value={donationAmount} onChange={(event) => handleDonationAmountChange(event.target.value)} inputMode="decimal" type="text" placeholder="0" disabled={isDonating || isCampaignCreator} className="min-w-0 flex-1 bg-transparent text-2xl font-semibold text-white outline-none placeholder:text-white/35" aria-label="Donation amount in USDC" />
-                    {authenticated && usdcBalance !== null && <span className={`ml-3 shrink-0 text-right text-sm ${hasInsufficientBalance ? 'text-[#ff641f]' : 'text-white/55'}`}>{hasInsufficientBalance ? 'Insufficient balance' : networkFee !== null ? `$${networkFee.toFixed(2)} Dropfund fee` : `$${(Math.floor(usdcBalance * 100) / 100).toFixed(2)} available`}</span>}
-                  </div>}
                   <Button
                     className="h-[3.2rem] w-full text-lg font-semibold"
                     size="lg"
-                    disabled={disableDonate || isDonating || !donationAmount || isBelowMinimumDonation || hasInsufficientBalance || isCampaignCreator}
-                    onClick={handleDonateClick}
+                    disabled={disableDonate || isDonating || isCampaignCreator}
+                    onClick={openDonationAmount}
                   >
                   {disableDonate
                     ? 'Campaign Ended'
@@ -646,8 +656,6 @@ export default function CampaignPage() {
                       ? "Creators can't fund"
                     : !authenticated || !solanaAddress
                       ? 'Login to Donate'
-                      : isBelowMinimumDonation
-                        ? 'Minimum amount $2'
                       : isGoalReachedStatus || isGoalReachedAmount
                         ? 'Goal Reached (Still Accepting)'
                         : isDonating
@@ -663,6 +671,18 @@ export default function CampaignPage() {
               </div>
             </CardContent>
           </Card>
+
+          <div className="min-h-0 flex-1">
+            <CampaignActivityFeed
+              campaign={campaign}
+              donations={donations}
+              donationsLoading={donationsLoading}
+              authenticated={authenticated}
+              walletAddress={solanaAddress}
+              onLogin={login}
+              fillHeight
+            />
+          </div>
 
           <Card className="hidden flex-1 min-h-0 overflow-hidden bg-transparent shadow-none border-0">
             <CardContent className="pt-0 pb-0 h-full flex flex-col overflow-hidden">
@@ -702,14 +722,14 @@ export default function CampaignPage() {
                         className="flex items-center justify-between py-4 rounded-lg"
                       >
                         <div className="flex items-center gap-3">
-                          <Avatar style={{ backgroundColor: donation.donorWalletAddress ? getAvatarColor(donation.donorWalletAddress) : '#4b54ff' }}>
-                            <AvatarFallback className="bg-transparent text-xs text-white">
-                              {donation.donorWalletAddress ? getNameInitials(getFunnyName(donation.donorWalletAddress)) : 'AN'}
+                           <Avatar style={{ backgroundColor: donation.donorWalletAddress ? getAvatarColor(donation.donorWalletAddress) : '#4b54ff' }}>
+                            <AvatarFallback className="bg-transparent text-sm font-bold text-black">
+                              {donation.donorWalletAddress ? getNameInitials(donation.donorName) : 'AN'}
                             </AvatarFallback>
                           </Avatar>
                           <div>
                         <div className="font-medium text-sm flex items-center gap-1">
-                              {donation.donorWalletAddress ? getFunnyName(donation.donorWalletAddress) : 'Unknown donor'}
+                              {donation.donorWalletAddress ? donation.donorName : 'Unknown donor'}
                             </div>
                             <div className="text-xs text-muted-foreground">
                               {formatDate(donation.timestamp)}
@@ -785,6 +805,8 @@ export default function CampaignPage() {
                       try {
                         const url = `${window.location.origin}/share/campaign/${encodeURIComponent(campaignId)}`;
                         await navigator.clipboard.writeText(url);
+                        setLinkCopied(true);
+                        window.setTimeout(() => setLinkCopied(false), 2_000);
                         toast.success('Link copied');
                         setShareOpen(false);
                       } catch {
@@ -792,7 +814,7 @@ export default function CampaignPage() {
                       }
                     }}
                   >
-                    <Copy className="h-4 w-4 mr-2" />
+                    {linkCopied ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
                     Copy Link
                   </Button>
                   <Button
@@ -861,13 +883,15 @@ export default function CampaignPage() {
                     try {
                       const url = `${window.location.origin}/share/campaign/${encodeURIComponent(campaignId)}`;
                       await navigator.clipboard.writeText(url);
+                      setLinkCopied(true);
+                      window.setTimeout(() => setLinkCopied(false), 2_000);
                       toast.success('Link copied');
                     } catch {
                       toast.error('Failed to copy link');
                     }
                   }}
                 >
-                  <Copy className="h-4 w-4 mr-2" />
+                  {linkCopied ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
                   Copy Link
                 </Button>
                 <Button
@@ -924,6 +948,67 @@ export default function CampaignPage() {
               <Button type="button" className="h-12 rounded-xl bg-[#4b54ff] text-base font-semibold text-white hover:bg-[#4149e6]" onClick={submitReport} disabled={isReporting || !reportReason.trim()}>{isReporting ? 'Submitting...' : 'Submit report'}</Button>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={donationAmountOpen} onOpenChange={(open) => {
+        if (!isDonating) setDonationAmountOpen(open);
+      }}>
+        <DialogContent hideClose className="block max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-[440px] overflow-y-auto rounded-[24px] border border-[#282b30] bg-[#1d1e1f] p-5 text-white shadow-2xl sm:p-6">
+          <div className="mb-6 flex items-center justify-between">
+            <Button type="button" variant="ghost" size="icon" aria-label="Back" disabled={isDonating} className="h-8 w-8 rounded-full text-white/70 hover:bg-white/10 hover:text-white" onClick={() => setDonationAmountOpen(false)}>
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+            <DialogTitle className="text-lg font-semibold tracking-tight">Fund campaign</DialogTitle>
+            <Button type="button" variant="ghost" size="icon" aria-label="Close donation dialog" disabled={isDonating} className="h-8 w-8 rounded-full text-white/70 hover:bg-white/10 hover:text-white" onClick={() => setDonationAmountOpen(false)}>
+              <X className="h-5 w-5" />
+            </Button>
+          </div>
+          <DialogDescription className="sr-only">Enter a USDC amount to fund {campaign.title}, then review your donation.</DialogDescription>
+          <form onSubmit={(event) => {
+            event.preventDefault();
+            if (donationAmount && !isBelowMinimumDonation && !hasInsufficientBalance && usdcBalance !== null && !isDonating) {
+              void handleDonateClick();
+            }
+          }}>
+            <div className="flex items-center gap-3 rounded-[22px] bg-[#282b30] px-5 py-6">
+              <span className="shrink-0 text-4xl leading-none text-white/45">$</span>
+              <Input
+                autoFocus
+                inputMode="decimal"
+                type="text"
+                value={donationAmount}
+                onChange={(event) => setDonationAmount(event.target.value)}
+                placeholder="0"
+                aria-label="Donation amount in USDC"
+                aria-invalid={isBelowMinimumDonation || hasInsufficientBalance}
+                disabled={isDonating}
+                className="h-12 min-w-0 flex-1 border-0 bg-transparent px-0 !text-4xl font-semibold text-white placeholder:text-white/45 focus-visible:ring-0"
+              />
+              <span aria-live="polite" title={feeEstimateError || undefined} className={`max-w-[50%] shrink-0 text-right text-sm ${hasInsufficientBalance || isBelowMinimumDonation || feeEstimateError ? 'text-[#ff641f]' : 'text-white/55'}`}>
+                {!donationAmount
+                  ? usdcBalance === null ? 'Balance unavailable' : `$${(Math.floor(usdcBalance * 100) / 100).toFixed(2)} available`
+                  : hasInsufficientBalance ? 'Insufficient balance'
+                  : isBelowMinimumDonation ? 'Minimum amount $2'
+                  : usdcBalance === null ? 'Balance unavailable'
+                  : feeEstimateError ? 'Unable to calculate fee'
+                  : networkFee !== null ? `$${networkFee.toFixed(2)} Dropfund fee`
+                  : isEstimatingFee ? 'Calculating fee...'
+                  : 'Fee unavailable'}
+              </span>
+            </div>
+            <div className="mt-5 grid grid-cols-4 gap-2">
+              {[10, 25, 50, 100].map((percentage) => (
+                <Button key={percentage} type="button" variant="secondary" disabled={usdcBalance === null || isDonating} className="h-14 bg-[#131313] text-base font-semibold text-white hover:bg-[#282b30]" onClick={() => {
+                  if (usdcBalance !== null) setDonationAmount((Math.floor(usdcBalance * percentage / 100 * 1_000_000) / 1_000_000).toFixed(6));
+                }}>
+                  {percentage === 100 ? 'Max' : `${percentage}%`}
+                </Button>
+              ))}
+            </div>
+            <Button type="submit" disabled={!donationAmount || isBelowMinimumDonation || hasInsufficientBalance || usdcBalance === null || isDonating || disableDonate || isCampaignCreator} className="mt-8 h-14 w-full rounded-2xl bg-[#4b54ff] text-lg font-semibold text-white hover:bg-[#4149e6] disabled:cursor-not-allowed disabled:bg-[#282b30] disabled:opacity-60">
+              {isDonating ? 'Preparing...' : 'Continue'}
+            </Button>
+          </form>
         </DialogContent>
       </Dialog>
       <Dialog open={!!feeQuote} onOpenChange={(open) => {
