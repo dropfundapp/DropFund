@@ -253,8 +253,7 @@ export default async function handler(req: any, res: any) {
     });
   } catch (error: any) {
     if (error instanceof Response) {
-      const message = error.status === 401 ? 'Unauthorized' : error.status === 403 ? 'Wallet does not belong to the authenticated user' : 'Request failed';
-      return json(res, { error: message }, error.status || 400);
+      return json(res, { error: await error.text() }, error.status);
     }
     if (error instanceof HttpError) {
       return json(res, { error: error.message }, error.status);

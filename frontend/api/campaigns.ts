@@ -106,7 +106,7 @@ export default async function handler(req: any, res: any) {
     if (!rows[0]) return json(res, { error: 'Creator profile was not found' }, 409);
     return json(res, { id: rows[0].id });
   } catch (error: any) {
-    if (error instanceof Response) return error;
+    if (error instanceof Response) return json(res, { error: await error.text() }, error.status);
     console.error('Campaign API error:', error);
     return json(res, { error: 'Campaign request failed' }, 500);
   }

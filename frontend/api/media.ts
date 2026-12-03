@@ -50,7 +50,7 @@ export default async function handler(req: any, res: any) {
     const sanitizedUrl = result.secure_url.replace('/upload/', '/upload/c_limit,w_1600,h_1200/f_webp,q_auto/fl_strip_profile/');
     return json(res, { imageUrl: sanitizedUrl });
   } catch (error: any) {
-    if (error instanceof Response) return error;
+    if (error instanceof Response) return json(res, { error: await error.text() }, error.status);
     console.error('Media API error:', error);
     return json(res, { error: 'Image upload failed' }, 500);
   }

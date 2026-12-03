@@ -166,15 +166,15 @@ export function useSolanaDonation() {
       let transaction: Transaction;
 
       let signature = '';
-      let fee = 0;
+      let feeUnits = 0n;
 
       if (USE_KORA) {
         if (USER_PAYS_KORA_FEE) {
-          fee = Number(calculateDropfundFee(totalUnits)) / 10 ** USDC_DECIMALS;
+          feeUnits = calculateDropfundFee(totalUnits);
           const confirmed = await confirmFeeQuote?.({
-            total: amount,
-            campaignAmount: amount - fee,
-            fee,
+            total: Number(totalUnits) / 10 ** USDC_DECIMALS,
+            campaignAmount: Number(totalUnits - feeUnits) / 10 ** USDC_DECIMALS,
+            fee: Number(feeUnits) / 10 ** USDC_DECIMALS,
           }) ?? true;
           if (!confirmed) throw new Error('User cancelled');
           const prepared = await prepareKoraDonation(_campaignId, amount, creatorWallet);
@@ -236,7 +236,14 @@ export function useSolanaDonation() {
         signature = bs58.encode(result.signature);
       }
 
-      return { success: true, signature, amount: amount - fee, fee };
+      return {
+        success: true,
+        signature,
+        amountUnits: totalUnits - feeUnits,
+        feeUnits,
+        amount: Number(totalUnits - feeUnits) / 10 ** USDC_DECIMALS,
+        fee: Number(feeUnits) / 10 ** USDC_DECIMALS,
+      };
     } finally {
       setDonationPhase('idle');
     }

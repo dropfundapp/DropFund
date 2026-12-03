@@ -188,7 +188,7 @@ export default async function handler(req: any, res: any) {
       donorImage: donor[0]?.donor_image || null,
     }, 201);
   } catch (error: any) {
-    if (error instanceof Response) return error;
+    if (error instanceof Response) return json(res, { error: await error.text() }, error.status);
     console.error(error);
     return json(res, { error: 'Internal server error' }, 500);
   }

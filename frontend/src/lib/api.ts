@@ -25,13 +25,18 @@ export class ApiRequestError extends Error {
 async function request<T>(path: string, options: RequestInit = {}) {
   const response = await fetch(path, { ...options, headers: { 'Content-Type': 'application/json', ...(options.headers || {}) } });
   const body = await response.json().catch(() => null);
+  if (response.status === 504) {
+    throw new ApiRequestError('The server request timed out (504). Please try again shortly.', response.status);
+  }
+  if (!response.ok) {
+    throw new ApiRequestError(body?.error || body?.message || `API request failed (${response.status})`, response.status);
+  }
   if (body === null) {
-    throw new ApiRequestError('API returned an invalid response. Use Vercel dev when testing donation writes locally.', response.status);
+    throw new ApiRequestError('API returned an invalid response. Please try again shortly.', response.status);
   }
   if (response.status === 202) {
     throw new ApiRequestError(body?.error || 'Donation confirmation is pending', response.status);
   }
-  if (!response.ok) throw new ApiRequestError(body?.error || body?.message || `API request failed (${response.status})`, response.status);
   return body as T;
 }
 

@@ -45,7 +45,7 @@ export async function requireWalletWithUser(request: Request, walletAddress: str
     user = await getClient().getUser(userId);
   } catch (error) {
     console.error('Privy user lookup failed:', error);
-    throw new Response('Unable to verify the Privy user wallet.', { status: 403 });
+    throw new Response('Unable to verify the Privy user wallet right now. Please try again shortly.', { status: 503 });
   }
   const ownsWallet = user.linkedAccounts.some((account: any) => account.type === 'wallet' && account.chainType === 'solana' && account.address === walletAddress);
   if (!ownsWallet) throw new Response('Wallet does not belong to the authenticated user', { status: 403 });

@@ -91,7 +91,7 @@ export default async function handler(req: any, res: any) {
     if (!updated[0]) return json(res, { error: 'Profile was not found' }, 404);
     return json(res, { ok: true, name: updated[0].name, image });
   } catch (error: any) {
-    if (error instanceof Response) return error;
+    if (error instanceof Response) return json(res, { error: await error.text() }, error.status);
     console.error(error);
     return json(res, { error: 'Internal server error' }, 500);
   }

@@ -245,6 +245,7 @@ export default function CampaignPage() {
   };
 
   const handleDonateClick = async () => {
+    let submittedSignature: string | null = null;
     try {
       if (disableDonate || isDonating) return;
       if (isCampaignCreator) {
@@ -279,11 +280,12 @@ export default function CampaignPage() {
         setDonationAmountOpen(false);
         setFeeQuote(quote);
       }));
+      submittedSignature = result.signature;
       await addDonation.mutateAsync({
         mainTransactionSignature: result.signature,
         feeTransactionSignature: '',
-        amount: BigInt(Math.floor(result.amount * 1e6)),
-        feeAmount: BigInt(Math.round(result.fee * 1e6)),
+        amount: result.amountUnits,
+        feeAmount: result.feeUnits,
         campaignId,
         donorWalletAddress: solanaAddress,
       });
@@ -297,6 +299,10 @@ export default function CampaignPage() {
       } else if (error instanceof ApiRequestError && error.status === 202) {
         toast.error('Donation confirmation is taking longer than expected.', {
           description: 'Your transfer may still complete. Do not donate again; refresh this page shortly.',
+        });
+      } else if (submittedSignature) {
+        toast.error('Donation was sent, but could not be recorded.', {
+          description: `Do not donate again. Transaction: ${submittedSignature}. ${error?.message || 'Please contact support.'}`,
         });
       } else {
         toast.error('Failed to connect. Please try again.', {

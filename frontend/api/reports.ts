@@ -32,7 +32,7 @@ export default async function handler(req: any, res: any) {
     if (!result[0]?.inserted_count) return json(res, { error: 'You have already reported this campaign' }, 409);
     return json(res, { ok: true }, 201);
   } catch (error: any) {
-    if (error instanceof Response) return error;
+    if (error instanceof Response) return json(res, { error: await error.text() }, error.status);
     console.error('Report API error:', error);
     return json(res, { error: 'Unable to submit report' }, 500);
   }

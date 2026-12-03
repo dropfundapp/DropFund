@@ -128,12 +128,7 @@ export default async function handler(req: any, res: any) {
     return json(res, { id: String(rows[0].id), timestamp: String(new Date(rows[0].created_at).getTime() * 1_000_000) }, 201);
   } catch (error: any) {
     if (error instanceof Response) {
-      const message = error.status === 401
-        ? 'Unauthorized'
-        : error.status === 503
-          ? 'Privy server credentials are not configured. Set PRIVY_APP_ID and PRIVY_APP_SECRET, then restart Vercel dev.'
-          : 'Request failed';
-      return json(res, { error: message }, error.status || 400);
+      return json(res, { error: await error.text() }, error.status);
     }
     console.error('Comment API error:', error);
     return json(res, { error: 'Comment request failed' }, 500);
