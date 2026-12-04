@@ -25,6 +25,7 @@ import { toast } from 'sonner';
 import { api } from '../lib/api';
 import { usePrivyAuth } from '../components/PrivyAuthProvider';
 import { ApiRequestError } from '@/lib/api';
+import type { CampaignCategory } from '@/lib/campaignCategories';
 
 export function useGetCallerUserProfile() {
   // Profile fetching logic will be refactored for auto-creation. Placeholder for now.
@@ -212,6 +213,7 @@ export function useCreateCampaign() {
     mutationFn: async (params: {
       title: string;
       description: string;
+      category: CampaignCategory;
       goal: bigint;
       duration: bigint;
       imageUrl: string;

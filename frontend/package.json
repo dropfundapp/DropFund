@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "dev:vercel": "npx vercel dev",
+    "test:categories": "node --experimental-strip-types --test tests/campaign-categories.test.mjs",
     "build": "vite build && node copy-well-known.cjs",
     "preview": "vite preview"
   },

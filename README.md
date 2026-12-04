@@ -54,6 +54,14 @@ The Vercel API lives in [`frontend/api`](frontend/api):
 
 Donation signatures are checked server-side and duplicate signatures are rejected.
 
+## Campaign Categories
+
+Creators must choose a category when creating a campaign. Categories cover GoFundMe-style causes alongside Health & Wellness, Technology, Creative Arts, Community, Personal, and Other, without a separate Charity category. The creation form and API share the allowed list in [`frontend/src/lib/campaignCategories.ts`](frontend/src/lib/campaignCategories.ts).
+
+Categories are selected manually, not inferred from campaign text. The API validates and saves the selection to the existing `campaigns.category` column; no database migration is needed. Existing campaigns are unchanged. Medical and Health & Wellness are distinct categories.
+
+Run the category validation, persistence, and search tests with `npm --prefix frontend run test:categories` (Node.js 22.6+).
+
 ## Vercel Deployment
 
 Configure the Vercel project with:

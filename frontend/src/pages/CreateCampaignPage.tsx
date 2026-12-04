@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { useCreateCampaign } from '../hooks/useQueries';
 import { usePrivyAuth } from '../components/PrivyAuthProvider';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -11,14 +12,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from 'sonner';
 import { BadgeCheck, Upload, X } from 'lucide-react';
 import { api } from '@/lib/api';
+import { CAMPAIGN_CATEGORIES, isCampaignCategory, type CampaignCategory } from '@/lib/campaignCategories';
 
 export default function CreateCampaignPage() {
   const navigate = useNavigate();
-  const { authenticated, solanaAddress, getAccessToken, login, hasLinkedXAccount, linkXAccount } = usePrivyAuth();
+  const { authenticated, solanaAddress, getAccessToken, login, linkedXProfile, linkXAccount, unlinkXAccount } = usePrivyAuth();
+  const queryClient = useQueryClient();
   const createCampaign = useCreateCampaign();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [category, setCategory] = useState<CampaignCategory | ''>('');
   const [goal, setGoal] = useState('');
   const [duration, setDuration] = useState('30');
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -27,12 +31,41 @@ export default function CreateCampaignPage() {
   const [websiteUrl, setWebsiteUrl] = useState('');
   const [twitterUrl, setTwitterUrl] = useState('');
   const [telegramUrl, setTelegramUrl] = useState('');
+  const [isDisconnectingX, setIsDisconnectingX] = useState(false);
   const connectX = () => {
     if (!solanaAddress) {
       login();
       return;
     }
     linkXAccount();
+  };
+
+  const disconnectX = async () => {
+    if (isDisconnectingX) return;
+    setIsDisconnectingX(true);
+    let disconnected = false;
+    try {
+      const token = await getAccessToken();
+      if (!token || !solanaAddress) throw new Error('Authentication required');
+      await unlinkXAccount();
+      disconnected = true;
+      const profile = await api.profile(solanaAddress, token);
+      localStorage.setItem(`dropfund-profile-${solanaAddress}`, JSON.stringify({ name: profile.name, image: profile.image }));
+      window.dispatchEvent(new Event('dropfund-profile-updated'));
+      void queryClient.invalidateQueries({ queryKey: ['campaigns'] });
+      void queryClient.invalidateQueries({ queryKey: ['campaign'] });
+      void queryClient.invalidateQueries({ queryKey: ['myCampaigns', solanaAddress] });
+      void queryClient.invalidateQueries({ queryKey: ['donations'] });
+      void queryClient.invalidateQueries({ queryKey: ['campaignComments'] });
+      toast.success('X account disconnected');
+    } catch (error) {
+      console.error('Failed to disconnect X account or sync profile:', error);
+      toast.error(disconnected
+        ? 'X account disconnected, but your profile could not be refreshed. Please reload the page.'
+        : error instanceof Error ? error.message : 'Unable to disconnect X account.');
+    } finally {
+      setIsDisconnectingX(false);
+    }
   };
 
   const generateThumbnail = (file: File): Promise<string> => {
@@ -126,6 +159,11 @@ export default function CreateCampaignPage() {
       return;
     }
 
+    if (!isCampaignCategory(category)) {
+      toast.error('Please choose a campaign category');
+      return;
+    }
+
     if (!imageFile) {
       toast.error('Please upload a campaign image');
       return;
@@ -192,6 +230,7 @@ export default function CreateCampaignPage() {
       const campaignId = await createCampaign.mutateAsync({
         title: title.trim(),
         description: description.trim(),
+        category,
         goal: BigInt(goalUsdcUnits),
         duration: BigInt(duration),
         imageUrl: uploadedImage.imageUrl,
@@ -222,7 +261,7 @@ export default function CreateCampaignPage() {
 
 
   return (
-    <div className="container py-12">
+    <div className="container py-12 [&_:is(input,textarea,button):focus]:ring-[#4b54ff]">
       <Card className="w-full max-w-3xl mx-auto">
         <CardHeader>
           <CardTitle className="text-3xl">Create a Campaign</CardTitle>
@@ -232,12 +271,19 @@ export default function CreateCampaignPage() {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="flex items-center justify-between gap-4 rounded-lg border border-border bg-muted/30 p-4">
-              <div className="min-w-0">
-                <p className="flex items-center gap-1.5 text-sm font-semibold">Build donor trust {hasLinkedXAccount ? <BadgeCheck className="h-4 w-4 fill-[#4b54ff] text-black" aria-label="X account connected" /> : null}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{hasLinkedXAccount ? 'Your X-connected badge will appear on this campaign.' : 'Optionally connect X to add a trust badge to your campaign.'}</p>
+            <div className="rounded-lg border border-border bg-[#252528] p-4">
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-sm font-semibold">
+                    <span className="min-w-0 break-words">{linkedXProfile ? `@${linkedXProfile.handle} connected` : 'Build donor trust'}</span>
+                    {linkedXProfile ? <BadgeCheck className="h-4 w-4 shrink-0 fill-[#4b54ff] text-black" aria-label="X account connected" /> : null}
+                  </p>
+                  <p className="mt-1 text-sm text-muted-foreground">{linkedXProfile ? 'Your X-connected badge will appear on this campaign.' : 'Optionally connect X to add a trust badge to your campaign.'}</p>
+                </div>
+                <Button type="button" variant="outline" className="shrink-0 border-white bg-white text-black hover:bg-white/90 hover:text-black" disabled={isDisconnectingX} onClick={linkedXProfile ? disconnectX : connectX}>
+                  {isDisconnectingX ? 'Disconnecting...' : linkedXProfile ? 'Disconnect X' : 'Connect X'}
+                </Button>
               </div>
-              {!hasLinkedXAccount ? <Button type="button" variant="outline" className="shrink-0 border-white bg-white text-black hover:bg-white/90 hover:text-black" onClick={connectX}>Connect X</Button> : null}
             </div>
             <div className="space-y-2">
               <Label htmlFor="title">Campaign Title *</Label>
@@ -263,12 +309,30 @@ export default function CreateCampaignPage() {
               <p className="text-xs text-muted-foreground">{description.length}/1000 characters</p>
             </div>
 
+            <div className="space-y-2">
+              <Label htmlFor="category">Category *</Label>
+              <Select value={category} onValueChange={(value) => {
+                if (isCampaignCategory(value)) setCategory(value);
+              }} required>
+                <SelectTrigger id="category" aria-describedby="category-description">
+                  <SelectValue placeholder="Choose a category" />
+                </SelectTrigger>
+                <SelectContent>
+                  {CAMPAIGN_CATEGORIES.map((option) => (
+                    <SelectItem key={option} value={option}>{option}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p id="category-description" className="text-xs text-muted-foreground">Choose the category that best describes your campaign.</p>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-2">
                 <Label htmlFor="goal">Funding Goal (USDC) *</Label>
                 <Input
                   id="goal"
                   type="number"
+                  className="[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                   step="0.01"
                   min="0.01"
                   placeholder="0.00"

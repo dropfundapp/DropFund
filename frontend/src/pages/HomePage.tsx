@@ -10,6 +10,7 @@ import '../override-accent.css';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { usePrivyAuth } from '../components/PrivyAuthProvider';
+import { getCategoryFromSearch } from '@/lib/campaignCategories';
 
 export default function HomePage() {
   const { data: campaigns, isLoading, error, isRefetching } = useGetCampaigns();
@@ -28,29 +29,6 @@ export default function HomePage() {
   };
 
   // ...
-
-  // Category keywords mapping
-  const categoryKeywords: Record<string, string[]> = {
-    'Technology': ['tech', 'app', 'software', 'ai', 'blockchain', 'crypto', 'web3', 'code', 'digital', 'technology'],
-    'Health & Wellness': ['health', 'medical', 'fitness', 'wellness', 'hospital', 'therapy', 'mental health'],
-    'Education': ['education', 'school', 'student', 'learning', 'course', 'training', 'scholarship'],
-    'Creative Arts': ['art', 'music', 'film', 'creative', 'artist', 'album', 'movie', 'design', 'paint', 'arts'],
-    'Community': ['community', 'local', 'charity', 'nonprofit', 'social', 'volunteer', 'help'],
-    'Environment': ['environment', 'climate', 'green', 'sustainable', 'eco', 'planet', 'nature', 'renewable'],
-    'Business': ['business', 'startup', 'entrepreneur', 'company', 'product', 'launch', 'venture'],
-    'Sports': ['sport', 'team', 'athlete', 'fitness', 'game', 'tournament', 'competition', 'sports'],
-  };
-
-  // Check if search query matches a category
-  const getCategoryFromSearch = (query: string): string | null => {
-    const lowerQuery = query.toLowerCase();
-    for (const [category, keywords] of Object.entries(categoryKeywords)) {
-      if (category.toLowerCase() === lowerQuery || keywords.some(k => lowerQuery.includes(k) || k.includes(lowerQuery))) {
-        return category;
-      }
-    }
-    return null;
-  };
 
   const filteredAndSortedCampaigns = campaigns
     ? [...campaigns]

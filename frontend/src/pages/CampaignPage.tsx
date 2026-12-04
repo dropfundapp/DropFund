@@ -47,6 +47,61 @@ function getNameInitials(name: string) {
   return name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase();
 }
 
+function FundingCardSkeleton() {
+  return (
+    <Card className="shrink-0">
+      <CardContent className="space-y-4 p-4 lg:space-y-6">
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <div className="flex h-7 items-center justify-between">
+              <Skeleton className="h-4 w-12" />
+              <Skeleton className="h-6 w-32" />
+            </div>
+            <Skeleton className="h-3 w-full rounded-full" />
+            <div className="flex h-5 items-center justify-between">
+              <Skeleton className="h-4 w-36" />
+              <Skeleton className="h-4 w-8" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4 border-t pt-4">
+            {[0, 1].map((item) => (
+              <div key={item} className="space-y-1">
+                <div className="flex h-5 items-center"><Skeleton className="h-4 w-20" /></div>
+                <div className="flex h-7 items-center"><Skeleton className="h-6 w-16" /></div>
+              </div>
+            ))}
+          </div>
+        </div>
+        <Skeleton className="h-[3.2rem] w-full" />
+      </CardContent>
+    </Card>
+  );
+}
+
+function ActivityFeedSkeleton() {
+  return (
+    <div className="overflow-hidden rounded-lg border border-[#181819] lg:flex lg:h-full lg:min-h-0 lg:flex-col">
+      <div className="flex h-10 shrink-0 items-center gap-1 bg-[#181819] px-3">
+        <div className="px-3"><Skeleton className="h-4 w-4" /></div>
+        <div className="px-3"><Skeleton className="h-4 w-24" /></div>
+        <div className="px-3"><Skeleton className="h-4 w-16" /></div>
+      </div>
+      <div className="space-y-5 overflow-hidden px-3 pt-3">
+        {[0, 1, 2].map((item) => (
+          <div key={item} className="flex items-center gap-3">
+            <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+            <div className="min-w-0 flex-1">
+              <div className="flex h-5 items-center"><Skeleton className="h-4 w-28" /></div>
+              <div className="mt-0.5 flex h-4 items-center"><Skeleton className="h-4 w-14" /></div>
+            </div>
+            <Skeleton className="h-3 w-10 shrink-0" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function CampaignPage() {
   const { campaignId } = useParams({ from: '/campaign/$campaignId' });
   // Scroll to top on mount or when campaignId changes
@@ -196,15 +251,36 @@ export default function CampaignPage() {
 
   if (campaignLoading || campaign === undefined) {
     return (
-      <div className="container py-12">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="container pb-4" role="status" aria-label="Loading campaign" aria-busy="true">
+        <div className="grid grid-cols-1 gap-y-8 lg:grid-cols-3 lg:gap-x-6" aria-hidden="true">
           <div className="lg:col-span-2 space-y-6">
-            <Skeleton className="aspect-video w-full" />
-            <Skeleton className="h-12 w-3/4" />
-            <Skeleton className="h-32 w-full" />
+            <Skeleton className="aspect-video w-full rounded-lg" />
+            <div className="space-y-4">
+              <div className="flex h-10 items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Skeleton className="h-10 w-10 shrink-0 rounded-full" />
+                  <div>
+                    <div className="flex h-5 items-center"><Skeleton className="h-4 w-28" /></div>
+                    <div className="mt-0.5 flex h-4 items-center"><Skeleton className="h-3 w-24" /></div>
+                  </div>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  {[0, 1, 2].map((item) => <Skeleton key={item} className="h-8 w-8 rounded-full" />)}
+                </div>
+              </div>
+              <Skeleton className="h-8 w-3/4" />
+              <div className="space-y-2 py-1">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-2/3" />
+              </div>
+            </div>
+            <div className="lg:hidden"><FundingCardSkeleton /></div>
+            <div className="lg:hidden"><ActivityFeedSkeleton /></div>
           </div>
-          <div className="space-y-6">
-            <Skeleton className="h-64 w-full" />
+          <div className="sticky top-12 hidden h-[calc(100vh-5rem)] flex-col space-y-6 overflow-hidden lg:flex">
+            <FundingCardSkeleton />
+            <div className="min-h-0 flex-1"><ActivityFeedSkeleton /></div>
           </div>
         </div>
       </div>

@@ -13,6 +13,13 @@ interface CampaignCardProps {
 }
 
 const categoryColors: Record<string, string> = {
+  'Medical': 'bg-[#282b30] text-green-500',
+  'Memorial': 'bg-[#282b30] text-gray-200',
+  'Emergency': 'bg-[#282b30] text-red-500',
+  'Personal': 'bg-[#282b30] text-cyan-500',
+  'Faith': 'bg-[#282b30] text-purple-500',
+  'Animals': 'bg-[#282b30] text-amber-500',
+  'Wedding': 'bg-[#282b30] text-pink-500',
   'Technology': 'bg-[#282b30] text-blue-500',
   'Health & Wellness': 'bg-[#282b30] text-green-500',
   'Education': 'bg-[#282b30] text-purple-500',
