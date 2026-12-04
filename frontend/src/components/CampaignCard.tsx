@@ -7,28 +7,11 @@ import { Link } from '@tanstack/react-router';
 import { BadgeCheck, Clock, TrendingUp, Globe, MessageCircle } from 'lucide-react';
 import { formatUsdc } from '@/lib/utils';
 import OdometerNumber from '@/components/OdometerNumber';
+import { getCategoryColor } from '@/lib/campaignCategories';
 
 interface CampaignCardProps {
   campaign: CampaignSummary;
 }
-
-const categoryColors: Record<string, string> = {
-  'Medical': 'bg-[#282b30] text-green-500',
-  'Memorial': 'bg-[#282b30] text-gray-200',
-  'Emergency': 'bg-[#282b30] text-red-500',
-  'Personal': 'bg-[#282b30] text-cyan-500',
-  'Faith': 'bg-[#282b30] text-purple-500',
-  'Animals': 'bg-[#282b30] text-amber-500',
-  'Wedding': 'bg-[#282b30] text-pink-500',
-  'Technology': 'bg-[#282b30] text-blue-500',
-  'Health & Wellness': 'bg-[#282b30] text-green-500',
-  'Education': 'bg-[#282b30] text-purple-500',
-  'Creative Arts': 'bg-[#282b30] text-pink-500',
-  'Community': 'bg-[#282b30] text-orange-500',
-  'Environment': 'bg-[#282b30] text-emerald-500',
-  'Business': 'bg-[#282b30] text-indigo-500',
-  'Sports': 'bg-[#282b30] text-red-500',
-};
 
 function getFunnyName(address: string) {
   const adjectives = ['Cosmic', 'Tiny', 'Lucky', 'Chaotic', 'Turbo', 'Sneaky', 'Mighty', 'Bouncy'];
@@ -123,10 +106,6 @@ export default function CampaignCard({ campaign }: CampaignCardProps) {
     if (remaining <= 0) return 'Ended';
     const days = Math.floor(remaining / (24 * 60 * 60 * 1000000000));
     return `${days} days left`;
-  };
-
-  const getCategoryColor = (category: string) => {
-    return categoryColors[category] || 'bg-[#282b30] text-gray-200';
   };
 
   const socials = [

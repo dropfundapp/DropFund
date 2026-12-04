@@ -6,11 +6,13 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Clock, Search, Star, Rocket, ArrowUp, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import '../override-accent.css';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { usePrivyAuth } from '../components/PrivyAuthProvider';
-import { getCategoryFromSearch } from '@/lib/campaignCategories';
+import { CAMPAIGN_CATEGORIES, getCategoryColor, matchesCampaignFilters } from '@/lib/campaignCategories';
 
 export default function HomePage() {
   const { data: campaigns, isLoading, error, isRefetching } = useGetCampaigns();
@@ -18,6 +20,8 @@ export default function HomePage() {
   const navigate = useNavigate();
   const [sortBy, setSortBy] = useState<'featured' | 'last-funded' | 'just-launched' | 'highest-goal' | 'top-gainers'>('featured');
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const hasFilters = searchQuery.trim().length > 0 || selectedCategory !== 'all';
   const queryClient = useQueryClient();
 
   const handleSortChange = (value: string) => {
@@ -32,22 +36,7 @@ export default function HomePage() {
 
   const filteredAndSortedCampaigns = campaigns
     ? [...campaigns]
-        .filter((campaign) => {
-          if (!searchQuery.trim()) return true;
-          const query = searchQuery.toLowerCase();
-          
-          // Check if query matches a category
-          const matchedCategory = getCategoryFromSearch(query);
-          if (matchedCategory) {
-            return campaign.category === matchedCategory;
-          }
-          
-          // Otherwise do regular text search
-          return (
-            campaign.title.toLowerCase().includes(query) ||
-            (campaign.category && campaign.category.toLowerCase().includes(query))
-          );
-        })
+        .filter((campaign) => matchesCampaignFilters(campaign, searchQuery, selectedCategory))
         .sort((a, b) => {
           switch (sortBy) {
             case 'featured':
@@ -128,6 +117,41 @@ export default function HomePage() {
         })
     : [];
 
+  const categoryFilter = (
+    <Select value={selectedCategory} onValueChange={setSelectedCategory}>
+      <SelectTrigger aria-label="Filter by category" className="h-10 w-auto max-w-[48%] shrink-0 gap-2 rounded-full border-0 bg-transparent px-3 text-xs focus:ring-0 focus:ring-offset-0 sm:text-sm [&>span]:truncate">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="all" className="focus:bg-[#252528] focus:text-inherit">
+          <span className="px-2.5 py-0.5">All categories</span>
+        </SelectItem>
+        {CAMPAIGN_CATEGORIES.map((category) => (
+          <SelectItem key={category} value={category} className="focus:bg-[#252528] focus:text-inherit">
+            <Badge className={`text-sm ${getCategoryColor(category)} border-0 bg-transparent`}>{category}</Badge>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+
+  const searchBar = (
+    <div className="flex h-12 min-w-0 flex-1 items-center rounded-full bg-[#282b30] pr-1 focus-within:ring-2 focus-within:ring-[#4b54ff]">
+      <div className="relative min-w-0 flex-1">
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          type="text"
+          placeholder="Search campaigns..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="h-12 min-w-0 rounded-full border-0 bg-transparent pl-10 pr-2 focus-visible:ring-0"
+        />
+      </div>
+      <div className="h-6 w-px shrink-0 bg-white/15" />
+      {categoryFilter}
+    </div>
+  );
+
   return (
     <div className="py-12">
       <div className="container">
@@ -152,17 +176,8 @@ export default function HomePage() {
       {/* Desktop Layout: Search Bar + Filters */}
       <div className="hidden md:block sticky top-0 z-50 bg-background py-4">
         <div className="container">
-          <div className="flex gap-4 items-center">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                type="text"
-                placeholder="Search campaigns..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10 h-12 rounded-full bg-[#282b30] focus-visible:border-[#4b54ff] focus-visible:ring-[#4b54ff]"
-              />
-            </div>
+          <div className="flex flex-col gap-4 xl:flex-row xl:items-center">
+            {searchBar}
             <Tabs value={sortBy} onValueChange={handleSortChange}>
               <TabsList className="bg-transparent">
                 <TabsTrigger value="featured" className="gap-2 filter-btn">
@@ -195,16 +210,7 @@ export default function HomePage() {
       <div className="md:hidden sticky top-0 z-50 bg-background py-4">
         <div className="container">
           <div className="space-y-4">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                type="text"
-                placeholder="Search campaigns..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10 h-12 rounded-full bg-[#282b30] focus-visible:border-[#4b54ff] focus-visible:ring-[#4b54ff]"
-              />
-            </div>
+            {searchBar}
             <div className="overflow-x-auto scrollbar-hide w-full min-w-0">
               <Tabs value={sortBy} onValueChange={handleSortChange}>
                 <TabsList className="inline-flex w-full bg-transparent pl-0 pr-0 m-0" style={{ justifyContent: 'flex-start' }}>
@@ -312,12 +318,19 @@ export default function HomePage() {
               </span>
             </div>
             <p className="text-xl text-muted-foreground mb-4">
-              {searchQuery ? `No campaigns found matching "${searchQuery}"` : 'No campaigns yet. Be the first to create one!'}
+              {searchQuery.trim()
+                ? `No campaigns found matching "${searchQuery}"${selectedCategory !== 'all' ? ` in ${selectedCategory}` : ''}`
+                : selectedCategory !== 'all'
+                  ? `No campaigns found in ${selectedCategory}.`
+                  : 'No campaigns yet. Be the first to create one!'}
             </p>
-            {!searchQuery && <Button onClick={() => authenticated ? navigate({ to: '/create' }) : login()}>{authenticated ? 'Create campaign' : 'Login to create campaign'}</Button>}
-            {searchQuery && (
-              <Button variant="outline" onClick={() => setSearchQuery('')}>
-                Clear Search
+            {!hasFilters && <Button onClick={() => authenticated ? navigate({ to: '/create' }) : login()}>{authenticated ? 'Create campaign' : 'Login to create campaign'}</Button>}
+            {hasFilters && (
+              <Button variant="outline" onClick={() => {
+                setSearchQuery('');
+                setSelectedCategory('all');
+              }}>
+                {selectedCategory === 'all' ? 'Clear Search' : 'Clear filters'}
               </Button>
             )}
           </div>

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
-import { CAMPAIGN_CATEGORIES, getCategoryFromSearch, isCampaignCategory } from '../src/lib/campaignCategories.ts';
+import { CAMPAIGN_CATEGORIES, getCategoryFromSearch, isCampaignCategory, matchesCampaignFilters } from '../src/lib/campaignCategories.ts';
 
 const handlerCode = ts.transpileModule(
   readFileSync(new URL('../api/campaigns.ts', import.meta.url), 'utf8'),
@@ -102,4 +102,17 @@ test('search recognizes selectable categories without substring collisions', () 
   assert.equal(getCategoryFromSearch('faith fundraiser'), 'Faith');
   assert.equal(getCategoryFromSearch('chair repair'), null);
   assert.equal(getCategoryFromSearch(''), null);
+});
+
+test('category filters combine with literal text search and can be cleared', () => {
+  const technology = { title: 'School software fund', category: 'Technology' };
+  const education = { title: 'School supplies', category: 'Education' };
+  assert.equal(matchesCampaignFilters(technology, '', 'Technology'), true);
+  assert.equal(matchesCampaignFilters(education, '', 'Technology'), false);
+  assert.equal(matchesCampaignFilters(technology, ' school ', 'Technology'), true);
+  assert.equal(matchesCampaignFilters(technology, 'unmatched title', 'Technology'), false);
+  assert.equal(matchesCampaignFilters(technology, 'school', 'all'), false);
+  assert.equal(matchesCampaignFilters(education, 'school', 'all'), true);
+  assert.equal(matchesCampaignFilters(education, '', 'all'), true);
+  assert.equal(matchesCampaignFilters({ title: 'General fund', category: 'Other' }, '', 'Other'), true);
 });

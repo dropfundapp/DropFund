@@ -60,6 +60,8 @@ Creators must choose a category when creating a campaign. Categories cover GoFun
 
 Categories are selected manually, not inferred from campaign text. The API validates and saves the selection to the existing `campaigns.category` column; no database migration is needed. Existing campaigns are unchanged. Medical and Health & Wellness are distinct categories.
 
+The homepage search bar includes a category filter on desktop and mobile. Selecting a category narrows results alongside sorting and text search; All categories removes the category restriction. With a category selected, search text is matched literally instead of being interpreted as another category.
+
 Run the category validation, persistence, and search tests with `npm --prefix frontend run test:categories` (Node.js 22.6+).
 
 ## Vercel Deployment
